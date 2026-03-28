@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Batch Board</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #faf9f7; color: #2c2c2a; min-height: 100vh; }
+  .header { padding: 1.2rem 1.5rem 0.8rem; border-bottom: 0.5px solid #e0ddd8; display: flex; align-items: center; justify-content: space-between; background: #fff; position: sticky; top: 0; z-index: 100; }
+  .header h1 { font-size: 17px; font-weight: 500; color: #2c2c2a; letter-spacing: -0.01em; }
+  .header-right { display: flex; align-items: center; gap: 10px; }
+  .save-dot { width: 7px; height: 7px; border-radius: 50%; background: #b4b2a9; transition: background 0.3s; flex-shrink: 0; }
+  .save-dot.saving { background: #e8c87a; }
+  .save-dot.saved { background: #88c87a; }
+  .save-dot.error { background: #e88888; }
+  .view-btn { padding: 5px 12px; border-radius: 20px; border: 0.5px solid #d3d1c7; font-size: 12px; cursor: pointer; background: transparent; color: #5f5e5a; transition: all 0.15s; }
+  .view-btn.active { background: #2c2c2a; color: #fff; border-color: #2c2c2a; }
+  .backup-bar { display: flex; gap: 8px; align-items: center; padding: 0.5rem 1.5rem; background: #fff; border-bottom: 0.5px solid #e0ddd8; flex-wrap: wrap; }
+  .backup-btn { padding: 4px 12px; border-radius: 20px; border: 0.5px solid #d3d1c7; font-size: 11px; cursor: pointer; background: transparent; color: #5f5e5a; transition: all 0.15s; }
+  .backup-btn:hover { background: #f0ede8; }
+  .backup-label { font-size: 11px; color: #b4b2a9; }
+  .nav { display: flex; gap: 6px; padding: 0.75rem 1.5rem; overflow-x: auto; background: #fff; border-bottom: 0.5px solid #e0ddd8; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav-pill { padding: 5px 12px; border-radius: 20px; border: 0.5px solid transparent; font-size: 12px; cursor: pointer; white-space: nowrap; transition: all 0.15s; font-weight: 400; }
+  .nav-pill.active { font-weight: 500; }
+  .main { padding: 1.25rem 1.5rem; }
+  .loading { text-align: center; padding: 3rem; font-size: 13px; color: #888; }
+  .grid-view { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .single-view { max-width: 560px; margin: 0 auto; }
+  .list-card { border-radius: 14px; padding: 1rem 1.1rem 0.9rem; border: 0.5px solid rgba(0,0,0,0.07); }
+  .list-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.65rem; }
+  .list-card-title { font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+  .list-card-count { font-size: 11px; opacity: 0.55; }
+  .item-row { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; border-bottom: 0.5px solid rgba(0,0,0,0.05); }
+  .item-row:last-child { border-bottom: none; }
+  .item-check { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,0.2); cursor: pointer; flex-shrink: 0; margin-top: 2px; transition: all 0.15s; display: flex; align-items: center; justify-content: center; background: transparent; }
+  .item-check.checked { background: rgba(0,0,0,0.15); border-color: transparent; }
+  .item-check.checked::after { content: ''; width: 5px; height: 5px; background: rgba(0,0,0,0.4); border-radius: 50%; }
+  .item-text { font-size: 13px; flex: 1; line-height: 1.4; color: #2c2c2a; word-break: break-word; }
+  .item-text.done { text-decoration: line-through; opacity: 0.4; }
+  .item-del { opacity: 0; font-size: 14px; cursor: pointer; color: rgba(0,0,0,0.3); line-height: 1; flex-shrink: 0; background: none; border: none; padding: 0 2px; }
+  .item-row:hover .item-del { opacity: 1; }
+  .add-row { display: flex; gap: 6px; margin-top: 0.6rem; }
+  .add-input { flex: 1; border: 0.5px solid rgba(0,0,0,0.12); border-radius: 8px; padding: 5px 9px; font-size: 12px; background: rgba(255,255,255,0.7); color: #2c2c2a; outline: none; }
+  .add-input:focus { border-color: rgba(0,0,0,0.25); }
+  .add-btn { border: none; border-radius: 8px; padding: 5px 10px; font-size: 13px; cursor: pointer; background: rgba(0,0,0,0.08); color: #2c2c2a; transition: background 0.15s; }
+  .add-btn:hover { background: rgba(0,0,0,0.14); }
+  .empty-msg { font-size: 12px; opacity: 0.4; padding: 4px 0; font-style: italic; }
+  .inbox-card { border-radius: 14px; padding: 1.1rem 1.2rem; border: 0.5px solid rgba(0,0,0,0.07); margin-bottom: 12px; }
+  .inbox-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 0.5px solid rgba(0,0,0,0.05); }
+  .inbox-item:last-child { border-bottom: none; }
+  .inbox-text { flex: 1; font-size: 13px; color: #2c2c2a; }
+  .move-select { font-size: 11px; border: 0.5px solid rgba(0,0,0,0.12); border-radius: 6px; padding: 3px 6px; background: rgba(255,255,255,0.8); color: #5f5e5a; cursor: pointer; }
+  .move-btn { font-size: 11px; padding: 3px 8px; border-radius: 6px; border: none; background: rgba(0,0,0,0.08); cursor: pointer; color: #2c2c2a; }
+  .inbox-del { font-size: 13px; cursor: pointer; color: rgba(0,0,0,0.25); background: none; border: none; padding: 0 2px; }
+  .notes-area { width: 100%; min-height: 160px; border: 0.5px solid rgba(0,0,0,0.12); border-radius: 10px; padding: 0.75rem 0.9rem; font-size: 13px; font-family: inherit; color: #2c2c2a; background: rgba(255,255,255,0.7); resize: vertical; outline: none; line-height: 1.6; }
+  .notes-area:focus { border-color: rgba(0,0,0,0.25); }
+  .thought-area { width: 100%; min-height: 120px; border: 0.5px solid rgba(0,0,0,0.08); border-radius: 10px; padding: 0.75rem 0.9rem; font-size: 13px; font-family: inherit; color: #4a3f5c; background: rgba(255,255,255,0.5); resize: vertical; outline: none; line-height: 1.6; font-style: italic; }
+  .thought-area:focus { border-color: rgba(0,0,0,0.18); }
+  .clear-btn { font-size: 11px; color: rgba(0,0,0,0.35); background: none; border: none; cursor: pointer; padding: 0; text-decoration: underline; }
+  .clear-btn:hover { color: rgba(0,0,0,0.6); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>the batch board</h1>
+  <div class="header-right">
+    <div class="save-dot" id="save-dot" title="save status"></div>
+    <button class="view-btn active" id="btn-grid" onclick="setView('grid')">all lists</button>
+    <button class="view-btn" id="btn-single" onclick="setView('single')">focus</button>
+  </div>
+</div>
+
+<div class="backup-bar">
+  <span class="backup-label">backup:</span>
+  <button class="backup-btn" onclick="exportData()">export JSON</button>
+  <button class="backup-btn" onclick="document.getElementById('import-file').click()">import JSON</button>
+  <input type="file" id="import-file" accept=".json" style="display:none" onchange="importData(event)">
+</div>
+
+<div class="nav" id="nav"></div>
+<div class="main" id="main"><div class="loading">connecting to your board...</div></div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getFirestore, doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDmDTrPjwE9TdGaJrawYB9oCjNp_FCZfsE",
+  authDomain: "megsbatchboard.firebaseapp.com",
+  projectId: "megsbatchboard",
+  storageBucket: "megsbatchboard.firebasestorage.app",
+  messagingSenderId: "175816638948",
+  appId: "1:175816638948:web:a6c5a3ee50e652d5fe47f1"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const DOC_REF = doc(db, 'board', 'megs');
+
+const LISTS = [
+  { id:'inbox', label:'Inbox', emoji:'📥', color:'#fdf6ec', accent:'#e8b87a' },
+  { id:'content', label:'CLB Content', emoji:'🎨', color:'#fff0f3', accent:'#e8879a' },
+  { id:'clb-buy', label:'CLB Purchases', emoji:'🛒', color:'#fff5f0', accent:'#e89078' },
+  { id:'clb-make', label:'CLB Makes', emoji:'🏺', color:'#fdf0f9', accent:'#c97fc4' },
+  { id:'appts', label:'Appointments', emoji:'📅', color:'#f0f5ff', accent:'#7e9de8' },
+  { id:'personal-buy', label:'Personal Purchases', emoji:'🛍️', color:'#f5f0ff', accent:'#9b8ee8' },
+  { id:'grocery', label:'Grocery', emoji:'🧺', color:'#f0faf4', accent:'#7dc49a' },
+  { id:'admin', label:'Life Admin', emoji:'📋', color:'#faf0f0', accent:'#e88888' },
+  { id:'research', label:'Research', emoji:'🔍', color:'#f0fbff', accent:'#7bc4e0' },
+  { id:'recipes', label:'Food & Recipes', emoji:'🍽️', color:'#fffbf0', accent:'#e8c87a' },
+  { id:'goals', label:'Goals', emoji:'🌱', color:'#f2fbf0', accent:'#88c87a' },
+  { id:'bills', label:'Bills & Finance', emoji:'💰', color:'#f0f9f5', accent:'#6dbfa0' },
+  { id:'thoughts', label:'Thought Bubble', emoji:'💭', color:'#f5f0ff', accent:'#b09ad8' },
+  { id:'notes', label:'Notes', emoji:'📝', color:'#faf9f7', accent:'#aaa89a' },
+];
+
+let state = { view: 'grid', active: 'inbox', lists: {}, notes: '', thoughts: '' };
+let saveTimer = null;
+let loaded = false;
+
+const dot = document.getElementById('save-dot');
+function setSaveDot(s) { dot.className = 'save-dot' + (s ? ' ' + s : ''); }
+
+async function firebaseLoad() {
+  try {
+    const snap = await getDoc(DOC_REF);
+    if (snap.exists()) {
+      const d = snap.data();
+      state.lists = d.lists || {};
+      state.notes = d.notes || '';
+      state.thoughts = d.thoughts || '';
+    }
+  } catch(e) { console.error('Load error', e); }
+  LISTS.forEach(l => { if (!state.lists[l.id]) state.lists[l.id] = []; });
+  loaded = true;
+  render();
+  setSaveDot('saved');
+  setTimeout(() => setSaveDot(''), 1500);
+}
+
+async function firebaseSave() {
+  setSaveDot('saving');
+  try {
+    await setDoc(DOC_REF, { lists: state.lists, notes: state.notes, thoughts: state.thoughts });
+    setSaveDot('saved');
+    setTimeout(() => setSaveDot(''), 2000);
+  } catch(e) {
+    setSaveDot('error');
+    console.error('Save error', e);
+  }
+}
+
+function scheduleSave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(firebaseSave, 800);
+}
+
+function setView(v) {
+  state.view = v;
+  document.getElementById('btn-grid').className = 'view-btn' + (v==='grid' ? ' active' : '');
+  document.getElementById('btn-single').className = 'view-btn' + (v==='single' ? ' active' : '');
+  render();
+}
+
+function setActive(id) {
+  state.active = id;
+  if (state.view === 'grid') setView('single');
+  else render();
+}
+
+function addItem(listId, text) {
+  text = text.trim();
+  if (!text) return;
+  state.lists[listId].push({ id: Date.now() + '_' + Math.random(), text, done: false });
+  scheduleSave(); render();
+}
+
+function toggleItem(listId, itemId) {
+  const item = state.lists[listId].find(i => i.id === itemId);
+  if (item) { item.done = !item.done; scheduleSave(); render(); }
+}
+
+function deleteItem(listId, itemId) {
+  state.lists[listId] = state.lists[listId].filter(i => i.id !== itemId);
+  scheduleSave(); render();
+}
+
+function clearDone(listId) {
+  state.lists[listId] = state.lists[listId].filter(i => !i.done);
+  scheduleSave(); render();
+}
+
+function moveFromInbox(itemId, targetId) {
+  if (!targetId) return;
+  const item = state.lists['inbox'].find(i => i.id === itemId);
+  if (!item) return;
+  state.lists[targetId].push({...item});
+  state.lists['inbox'] = state.lists['inbox'].filter(i => i.id !== itemId);
+  scheduleSave(); render();
+}
+
+function updateNotes(val) { state.notes = val; scheduleSave(); }
+function updateThoughts(val) { state.thoughts = val; scheduleSave(); }
+
+function exportData() {
+  const data = JSON.stringify({ lists: state.lists, notes: state.notes, thoughts: state.thoughts }, null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'batchboard-backup-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importData(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    try {
+      const p = JSON.parse(ev.target.result);
+      if (!p.lists) { alert("That file doesn't look right — make sure it's a Batch Board export."); return; }
+      if (!confirm('This will replace your current board with the imported data. Continue?')) return;
+      state.lists = p.lists || {};
+      state.notes = p.notes || '';
+      state.thoughts = p.thoughts || '';
+      LISTS.forEach(l => { if (!state.lists[l.id]) state.lists[l.id] = []; });
+      firebaseSave();
+      render();
+    } catch(err) { alert("Couldn't read that file — make sure it's a valid Batch Board JSON export."); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderListCard(listDef, compact=false) {
+  const items = state.lists[listDef.id] || [];
+  const doneCount = items.filter(i => i.done).length;
+  const shown = compact ? items.slice(0, 4) : items;
+  const more = compact && items.length > 4 ? `<div style="font-size:11px;opacity:0.4;padding:3px 0">+${items.length - 4} more</div>` : '';
+  let itemsHtml = shown.length === 0
+    ? `<div class="empty-msg">nothing here yet</div>`
+    : shown.map(item => `
+      <div class="item-row">
+        <div class="item-check ${item.done?'checked':''}" onclick="toggleItem('${listDef.id}','${item.id}')"></div>
+        <div class="item-text ${item.done?'done':''}">${esc(item.text)}</div>
+        <button class="item-del" onclick="deleteItem('${listDef.id}','${item.id}')">×</button>
+      </div>`).join('') + more;
+  const clearHtml = doneCount > 0 && !compact ? `<button class="clear-btn" onclick="clearDone('${listDef.id}')">clear ${doneCount} done</button>` : '';
+  const addHtml = !compact ? `
+    <div class="add-row">
+      <input class="add-input" id="inp_${listDef.id}" placeholder="add item..." onkeydown="if(event.key==='Enter'){addItem('${listDef.id}',this.value);this.value='';}">
+      <button class="add-btn" onclick="const el=document.getElementById('inp_${listDef.id}');addItem('${listDef.id}',el.value);el.value='';">+</button>
+    </div>` : `<div style="font-size:11px;opacity:0.3;margin-top:6px;cursor:pointer" onclick="setActive('${listDef.id}')">tap to open →</div>`;
+  return `
+    <div class="list-card" style="background:${listDef.color};border-color:${listDef.accent}22;${compact?'cursor:pointer':''}" ${compact?`onclick="setActive('${listDef.id}')"`:''}>
+      <div class="list-card-header">
+        <div class="list-card-title" style="color:${listDef.accent}cc;">${listDef.emoji} ${listDef.label}</div>
+        <div class="list-card-count">${items.length} item${items.length!==1?'s':''}</div>
+      </div>
+      ${itemsHtml}${clearHtml}${addHtml}
+    </div>`;
+}
+
+function renderInbox(compact=false) {
+  const items = state.lists['inbox'] || [];
+  const listDef = LISTS.find(l => l.id==='inbox');
+  const otherLists = LISTS.filter(l => l.id!=='inbox'&&l.id!=='thoughts'&&l.id!=='notes');
+  let itemsHtml = items.length === 0
+    ? `<div class="empty-msg">drop ideas here, sort later</div>`
+    : items.map(item => `
+      <div class="inbox-item">
+        <div class="inbox-text">${esc(item.text)}</div>
+        ${!compact?`<select class="move-select" id="sel_${item.id}"><option value="">move to...</option>${otherLists.map(l=>`<option value="${l.id}">${l.emoji} ${l.label}</option>`).join('')}</select>
+        <button class="move-btn" onclick="moveFromInbox('${item.id}',document.getElementById('sel_${item.id}').value)">move</button>`:''}
+        <button class="inbox-del" onclick="deleteItem('inbox','${item.id}')">×</button>
+      </div>`).join('');
+  const addHtml = !compact ? `
+    <div class="add-row" style="margin-top:0.7rem">
+      <input class="add-input" id="inp_inbox" placeholder="quick dump..." onkeydown="if(event.key==='Enter'){addItem('inbox',this.value);this.value='';}">
+      <button class="add-btn" onclick="const el=document.getElementById('inp_inbox');addItem('inbox',el.value);el.value='';">+</button>
+    </div>` : `<div style="font-size:11px;opacity:0.3;margin-top:6px;cursor:pointer" onclick="setActive('inbox')">tap to open →</div>`;
+  return `
+    <div class="inbox-card" style="background:${listDef.color};border-color:${listDef.accent}22;">
+      <div class="list-card-header">
+        <div class="list-card-title" style="color:${listDef.accent}cc;">${listDef.emoji} Inbox — brain dump</div>
+        <div class="list-card-count">${items.length} item${items.length!==1?'s':''}</div>
+      </div>
+      ${itemsHtml}${addHtml}
+    </div>`;
+}
+
+function renderThoughts(compact=false) {
+  const listDef = LISTS.find(l => l.id==='thoughts');
+  if (compact) return `
+    <div class="list-card" style="background:${listDef.color};border-color:${listDef.accent}22;cursor:pointer" onclick="setActive('thoughts')">
+      <div class="list-card-header"><div class="list-card-title" style="color:${listDef.accent}cc;">${listDef.emoji} Thought Bubble</div></div>
+      <div style="font-size:12px;opacity:0.45;font-style:italic;line-height:1.5">${state.thoughts?esc(state.thoughts.slice(0,80))+(state.thoughts.length>80?'…':''):'your private little corner...'}</div>
+      <div style="font-size:11px;opacity:0.3;margin-top:6px">tap to open →</div>
+    </div>`;
+  return `
+    <div class="list-card" style="background:${listDef.color};border-color:${listDef.accent}22;">
+      <div class="list-card-header"><div class="list-card-title" style="color:${listDef.accent}cc;">${listDef.emoji} Thought Bubble</div></div>
+      <p style="font-size:12px;opacity:0.5;font-style:italic;margin-bottom:0.6rem">your private little corner — feelings, musings, half-formed thoughts</p>
+      <textarea class="thought-area" placeholder="just for you..." oninput="updateThoughts(this.value)">${esc(state.thoughts)}</textarea>
+    </div>`;
+}
+
+function renderNotes(compact=false) {
+  const listDef = LISTS.find(l => l.id==='notes');
+  if (compact) return `
+    <div class="list-card" style="background:${listDef.color};border-color:${listDef.accent}22;cursor:pointer" onclick="setActive('notes')">
+      <div class="list-card-header"><div class="list-card-title" style="color:${listDef.accent}cc;">${listDef.emoji} Notes</div></div>
+      <div style="font-size:12px;opacity:0.45;line-height:1.5">${state.notes?esc(state.notes.slice(0,80))+(state.notes.length>80?'…':''):'longer thoughts, anything goes...'}</div>
+      <div style="font-size:11px;opacity:0.3;margin-top:6px">tap to open →</div>
+    </div>`;
+  return `
+    <div class="list-card" style="background:${listDef.color};border-color:${listDef.accent}22;">
+      <div class="list-card-header"><div class="list-card-title" style="color:${listDef.accent}cc;">${listDef.emoji} Notes</div></div>
+      <textarea class="notes-area" placeholder="anything goes..." oninput="updateNotes(this.value)">${esc(state.notes)}</textarea>
+    </div>`;
+}
+
+function renderNav() {
+  const nav = document.getElementById('nav');
+  nav.innerHTML = LISTS.map(l => {
+    const count = l.id==='thoughts'||l.id==='notes' ? '' : (state.lists[l.id]||[]).length;
+    const isActive = state.active===l.id;
+    return `<button class="nav-pill ${isActive?'active':''}"
+      style="background:${isActive?l.accent+'22':'transparent'};color:${isActive?l.accent+'dd':'#5f5e5a'};border-color:${isActive?l.accent+'44':'transparent'}"
+      onclick="setActive('${l.id}')">${l.emoji} ${l.label}${count?` <span style="opacity:0.6">${count}</span>`:''}</button>`;
+  }).join('');
+}
+
+function render() {
+  if (!loaded) return;
+  renderNav();
+  const main = document.getElementById('main');
+  if (state.view === 'grid') {
+    const regularLists = LISTS.filter(l => l.id!=='inbox'&&l.id!=='thoughts'&&l.id!=='notes');
+    main.innerHTML = `
+      <div style="margin-bottom:12px">${renderInbox(true)}</div>
+      <div class="grid-view">
+        ${regularLists.map(l => renderListCard(l, true)).join('')}
+        ${renderThoughts(true)}
+        ${renderNotes(true)}
+      </div>`;
+  } else {
+    const id = state.active;
+    let content = '';
+    if (id==='inbox') content = renderInbox(false);
+    else if (id==='thoughts') content = renderThoughts(false);
+    else if (id==='notes') content = renderNotes(false);
+    else { const d = LISTS.find(l => l.id===id); if (d) content = renderListCard(d, false); }
+    main.innerHTML = `<div class="single-view">${content}</div>`;
+  }
+}
+
+window.setView = setView;
+window.setActive = setActive;
+window.addItem = addItem;
+window.toggleItem = toggleItem;
+window.deleteItem = deleteItem;
+window.clearDone = clearDone;
+window.moveFromInbox = moveFromInbox;
+window.updateNotes = updateNotes;
+window.updateThoughts = updateThoughts;
+window.exportData = exportData;
+window.importData = importData;
+
+firebaseLoad();
+</script>
+</body>
+</html>
